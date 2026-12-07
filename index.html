@@ -4361,11 +4361,17 @@ function taskNeedsUpdate(task,now=Date.now()) {
  defaultStart.innerHTML='缺少开始时间时使用<input id="importDefaultStart" type="datetime-local" aria-label="导入默认开始时间"><span class="field-help">开始时间必填；文件中已有时间时优先使用文件值。</span>';
  $('importDefaultDue').closest('label').before(defaultStart);
  const focus=document.createElement('option');focus.value='stale';focus.textContent='3 天未更新';$('focusFilter').append(focus);
+ async function readTimingCapabilities(){
+  if(demo||!client||!me)return;const gen=generation,owner=me.id;
+  try{const result=await client.rpc('design_task_timing_capabilities');if(gen!==generation||owner!==me?.id)return;workspaceCaps.task_timing_v1=!result.error&&result.data?.version===1;renderTasks()}catch{}
+ }
  const oldStart=startRealtime;
  startRealtime=async function(){
   const gen=generation,owner=me?.id;await oldStart();if(gen!==generation||owner!==me?.id||demo||!client)return;
-  try{const result=await client.rpc('design_task_timing_capabilities');if(gen!==generation||owner!==me?.id)return;workspaceCaps.task_timing_v1=!result.error&&result.data?.version===1;renderTasks()}catch{}
+  await readTimingCapabilities();
  };
+ const oldRefresh=refreshData;
+ refreshData=async function(options={}){const result=await oldRefresh(options);if(options.manual&&!workspaceCaps.task_timing_v1)await readTimingCapabilities();return result};
  const oldSchema=taskScheduleSchema;
  taskScheduleSchema=function(task){
   if(!demo&&!task.due_at&&task.status!=='待进行'&&!workspaceCaps.task_timing_v1){const error=Error('请先在 Supabase 运行“'+TASK_UPDATE_MIGRATION+'”，即可不填交付时间保存进行中或完成任务。');error.code='TASK_SCHEDULE_SCHEMA';throw error}
